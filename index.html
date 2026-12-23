@@ -18,7 +18,7 @@ button:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid #ff7a
 </style></head><body><main>
 <section id="home"><h1>Guided sets</h1><p>Each move: watch the clip, then it repeats silently while you do yours. Left goes first. Stop on sharp pain.</p>
 <div class="sets" id="sets"></div>
-<div class="opts"><label><input type="checkbox" id="voice" checked>Speak the cues</label><label><input type="checkbox" id="count">Count reps for me</label><label><input type="checkbox" id="short">Skip the demos</label><label><input type="checkbox" id="one">One round only</label></div>
+<div class="opts"><label><input type="checkbox" id="voice" checked>Speak the cues</label><label><input type="checkbox" id="count">Count reps for me</label><label><input type="checkbox" id="short">Skip the demos</label><label><input type="checkbox" id="one">One set of each</label></div>
 <p class="by">Keys: space = done or start now, P = pause, arrows = back and next move.</p></section>
 <section id="play" hidden><div id="bar"><i></i></div><div id="run">
 <div><div class="vid" id="vid"><div id="yt"></div></div><div class="vid" id="none" hidden></div><p class="by" id="by"></p></div>
@@ -34,12 +34,12 @@ let yt = null, ready = false, set, phases = [], p = 0, left = 0, paused = false,
 
 // Turn a set into a flat list of phases: watch, work, rest.
 function build(s) {
-  const out = [], rounds = $("one").checked ? 1 : s.rounds;
+  const out = [];
   s.steps.forEach((k, i) => {
     const m = M[k], base = {k, m, i};
     if (!$("short").checked || !m.clip) out.push({...base, kind: "watch", secs: m.clip ? m.clip[2] - m.clip[1] : 12});
     else out.push({...base, kind: "ready", secs: 8});
-    const n = m.times ? 1 : m.hold && m.hold >= 90 ? 1 : rounds;
+    const n = !$("one").checked && (s.twice || []).includes(k) ? 2 : 1;
     for (let r = 1; r <= n; r++) {
       (m.sides || [""]).forEach((side, j) => {
         if (j) out.push({...base, kind: "swap", secs: 5, side});
@@ -74,6 +74,7 @@ function enter(n) {
   $("bar").firstChild.style.width = 100 * p / phases.length + "%";
   $("name").textContent = m.name; $("cue").textContent = m.cue;
   $("by").textContent = (m.clip ? "Clip: " : "Source: ") + m.by + (m.unchecked ? ". This clip had no transcript, so I haven't checked it." : "");
+  if (m.more) { const a = document.createElement("a"); a.href = m.more[1]; a.target = "_blank"; a.rel = "noopener"; a.textContent = m.more[0]; $("by").append(" · ", a); }
   const side = x.side ? `${x.side} ${m.word}` : m.word || "", rd = x.n > 1 ? `Set ${x.r} of ${x.n}` : "";
   const work = x.kind === "reps" || x.kind === "hold";
   if (x.kind === "watch") { $("phase").textContent = `Move ${x.i + 1} of ${set.steps.length}: ${m.clip ? "watch" : "read"}`; $("sub").textContent = m.sides ? "Left first" : ""; if (m.clip) clip(m, m.clip[1], m.clip[2], false); else { clip(m); say(m.name + ". " + m.cue); } }
@@ -100,15 +101,15 @@ let last = Date.now();
 setInterval(() => {
   const now = Date.now(), dt = Math.min(1, (now - last) / 1000) * FAST; last = now;
   if ($("play").hidden || paused) return;
-  const x = phases[p]; let at = null;
-  if (ready && seg) { try { at = yt.getCurrentTime(); } catch {} const mine = at != null && (yt.getVideoUrl() || "").includes(seg.id);
-    if (!mine || yt.getPlayerState() === -1) at = null; // -1 with a running clock is an advert
-    else if (seg.quiet && now - seg.t0 > 1500 && (at >= seg.to || yt.getPlayerState() === 0)) { seg.t0 = now; yt.seekTo(seg.from, true); yt.playVideo(); } }
+  const x = phases[p]; let at = null, state = -1;
+  if (ready && seg) { try { state = yt.getPlayerState(); if ((yt.getVideoUrl() || "").includes(seg.id)) at = yt.getCurrentTime(); } catch {}
+    if (state === -1) at = null; // -1 with a running clock is an advert
+    else if (seg.quiet && now - seg.t0 > 1500 && (at >= seg.to || state === 0)) { seg.t0 = now; yt.seekTo(seg.from, true); yt.playVideo(); } }
   if (x.kind === "watch" && x.m.clip && ready && !seg.failed) { // follow the video, so a slow load or an advert doesn't eat the demo
     if (FAST > 1) { left -= dt; if (left <= 0) advance(); }
-    else if (at != null && now - seg.t0 > 1500 && (at >= seg.to || yt.getPlayerState() === 0)) advance();
-    else if (now - seg.t0 > 2500 && [-1, 3, 5].includes(yt.getPlayerState())) $("sub").textContent = "Advert or slow clip. Get set up, or press Start now.";
-    else if (yt.getPlayerState() === 1) $("sub").textContent = x.m.sides ? "Left first" : "";
+    else if (at != null && now - seg.t0 > 1500 && (at >= seg.to || state === 0)) advance();
+    else if (now - seg.t0 > 2500 && [-1, 3, 5].includes(state)) $("sub").textContent = "Advert or slow clip. Get set up, or press Start now.";
+    else if (state === 1) $("sub").textContent = x.m.sides ? "Left first" : "";
     return;
   }
   if (x.kind === "reps") { if (!$("count").checked) return; clock += dt; const r = Math.floor(clock / x.m.sec); if (r > reps) { reps = Math.min(r, x.m.reps); say(String(reps)); paint(); if (reps >= x.m.reps) advance(); } return; }
