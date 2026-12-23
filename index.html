@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Guided sets</title>
+<meta name="robots" content="noindex,nofollow">
+<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="strict-origin-when-cross-origin">
+<style>
+*{box-sizing:border-box;min-width:0}body{margin:0;background:#fff;color:#10222b;font:17px/1.45 -apple-system,Helvetica,Arial,sans-serif}
+main{max-width:1240px;margin:auto;padding:20px 16px 40px}h1{font-size:34px;line-height:1.1;margin:8px 0 6px}h2{font-size:30px;line-height:1.1;margin:0}
+[hidden]{display:none!important}button{font:600 17px/1 inherit;font-family:inherit;min-height:48px;padding:0 18px;border:2px solid #0a5a78;border-radius:8px;background:#fff;color:#0a5a78;cursor:pointer}
+button:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid #ff7a1a;outline-offset:2px}
+.sets{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:20px;margin:24px 0}.set{background:#e3f1f6;border-radius:12px;padding:20px;display:flex;flex-direction:column}
+.set ol{padding-left:22px;margin:12px 0 20px;flex:1}.set p{margin:6px 0}.go,#done{background:#0a5a78;color:#fff}.opts label{display:inline-flex;align-items:center;gap:8px;min-height:44px;margin-right:24px}input{width:20px;height:20px}
+#run{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:28px;align-items:start}.vid{aspect-ratio:16/9;background:#10222b;border-radius:10px;overflow:hidden}.vid iframe,.vid>div{width:100%;height:100%;border:0}
+#none{color:#fff;display:grid;place-content:center;text-align:center;padding:24px}#none a{color:#9bdcf5}
+#phase{font-weight:600;color:#a84300}#big{font-size:clamp(64px,10vw,120px);font-weight:700;line-height:1;margin:14px 0 4px;font-variant-numeric:tabular-nums}#sub{font-size:22px;font-weight:600;min-height:1.4em}
+#cue{font-size:19px}.by{color:#4c626c;font-size:15px}#done{width:100%;min-height:72px;font-size:24px;margin:12px 0}.row{display:flex;gap:8px;flex-wrap:wrap}.row button{flex:1}
+#bar{height:8px;background:#d7e6ec;margin:0 0 18px;border-radius:4px}#bar i{display:block;height:100%;background:#ff7a1a;border-radius:4px;width:0}textarea{width:100%;font:16px/1.4 inherit;padding:10px}
+@media(max-width:760px){#run{grid-template-columns:minmax(0,1fr);gap:14px}h2{font-size:25px}#big{font-size:72px;margin-top:6px}}
+</style></head><body><main>
+<section id="home"><h1>Guided sets</h1><p>Each move: watch the clip, then it repeats silently while you do yours. Left goes first. Stop on sharp pain.</p>
+<div class="sets" id="sets"></div>
+<div class="opts"><label><input type="checkbox" id="voice" checked>Speak the cues</label><label><input type="checkbox" id="count">Count reps for me</label><label><input type="checkbox" id="short">Skip the demos</label><label><input type="checkbox" id="one">One round only</label></div>
+<p class="by">Keys: space = done or start now, P = pause, arrows = back and next move.</p></section>
+<section id="play" hidden><div id="bar"><i></i></div><div id="run">
+<div><div class="vid" id="vid"><div id="yt"></div></div><div class="vid" id="none" hidden></div><p class="by" id="by"></p></div>
+<div><div id="phase"></div><h2 id="name"></h2><div id="big"></div><div id="sub" aria-live="polite"></div><p id="cue"></p>
+<button id="done">Done</button><div class="row"><button id="back">Back</button><button id="pause">Pause</button><button id="next">Skip move</button><button id="quit">Stop</button></div></div></div></section>
+<section id="end" hidden><h1>That's the set</h1><p>Copy this if you want to log it:</p><textarea id="log" rows="4" readonly></textarea><p><button id="home2">Back to the sets</button></p></section>
+</main>
+<script src="sets.js"></script>
+<script>
+{
+const $ = i => document.getElementById(i), FAST = +new URLSearchParams(location.search).get("fast") || 1; // ?fast=20 is for testing
+let yt = null, ready = false, set, phases = [], p = 0, left = 0, paused = false, seg = null, muted = false, touched = {}, ac, lock, reps = 0, clock = 0;
+
+// Turn a set into a flat list of phases: watch, work, rest.
+function build(s) {
+  const out = [], rounds = $("one").checked ? 1 : s.rounds;
+  s.steps.forEach((k, i) => {
+    const m = M[k], base = {k, m, i};
+    if (!$("short").checked || !m.clip) out.push({...base, kind: "watch", secs: m.clip ? m.clip[2] - m.clip[1] : 12});
+    else out.push({...base, kind: "ready", secs: 8});
+    const n = m.times ? 1 : m.hold && m.hold >= 90 ? 1 : rounds;
+    for (let r = 1; r <= n; r++) {
+      (m.sides || [""]).forEach((side, j) => {
+        if (j) out.push({...base, kind: "swap", secs: 5, side});
+        for (let t = 1; t <= (m.times || 1); t++) {
+          out.push({...base, kind: m.reps ? "reps" : "hold", secs: m.reps ? m.reps * m.sec : m.hold, side, r, n, t});
+          if (m.times) { out.push({...base, kind: "gap", secs: m.gap, to: "Other side"}, {...base, kind: "hold", secs: m.hold, t, other: true}); if (t < m.times) out.push({...base, kind: "gap", secs: m.gap, to: "Main side"}); }
+        }
+      });
+      if (r < n) out.push({...base, kind: "rest", secs: 20, r, n});
+    }
+  });
+  return out;
+}
+const mins = ph => Math.round(ph.reduce((a, x) => a + x.secs, 0) / 60);
+function drawHome() {
+  $("sets").innerHTML = SETS.map((s, i) => `<div class="set"><h2>${s.name}</h2><p>${s.note}</p><p><b>About ${mins(build(s))} min</b></p><ol>${s.steps.map(k => `<li>${M[k].name}</li>`).join("")}</ol><button class="go" id="go-${s.id}" data-i="${i}">Start</button></div>`).join("");
+}
+const say = t => { if (!$("voice").checked || !window.speechSynthesis) return; speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t); u.lang = "en-GB"; speechSynthesis.speak(u); };
+const beep = (f = 660, d = .15) => { try { const o = ac.createOscillator(), g = ac.createGain(); o.frequency.value = f; g.gain.value = .15; o.connect(g).connect(ac.destination); o.start(); o.stop(ac.currentTime + d); } catch {} };
+
+function clip(m, from, to, quiet) {
+  const has = !!m.clip; $("vid").hidden = !has; $("none").hidden = has;
+  if (!has) { seg = null; if (ready) yt.pauseVideo(); $("none").innerHTML = `<div>No clip for this one.<br><a href="${m.link}" target="_blank" rel="noopener">Open the leaflet</a></div>`; return; }
+  const id = m.clip[0], same = seg && seg.id === id; seg = {id, from, to, quiet, t0: Date.now()};
+  if (!ready) return;
+  quiet ? yt.mute() : yt.unMute();
+  if (same) { yt.seekTo(from, true); if (!paused) yt.playVideo(); } else yt.loadVideoById({videoId: id, startSeconds: from});
+}
+function enter(n) {
+  if (n >= phases.length) return finish();
+  p = Math.max(0, n); const x = phases[p], m = x.m; left = x.secs; reps = 0; clock = 0;
+  $("bar").firstChild.style.width = 100 * p / phases.length + "%";
+  $("name").textContent = m.name; $("cue").textContent = m.cue;
+  $("by").textContent = (m.clip ? "Clip: " : "Source: ") + m.by + (m.unchecked ? ". This clip had no transcript, so I haven't checked it." : "");
+  const side = x.side ? `${x.side} ${m.word}` : m.word || "", rd = x.n > 1 ? `Set ${x.r} of ${x.n}` : "";
+  const work = x.kind === "reps" || x.kind === "hold";
+  if (x.kind === "watch") { $("phase").textContent = `Move ${x.i + 1} of ${set.steps.length}: ${m.clip ? "watch" : "read"}`; $("sub").textContent = m.sides ? "Left first" : ""; if (m.clip) clip(m, m.clip[1], m.clip[2], false); else { clip(m); say(m.name + ". " + m.cue); } }
+  if (x.kind === "ready") { $("phase").textContent = `Move ${x.i + 1} of ${set.steps.length}: get ready`; $("sub").textContent = m.sides ? "Left first" : ""; clip(m, ...m.loop, true); say("Next, " + m.name); }
+  if (work) {
+    touched[x.k] = touched[x.k] || 0; $("phase").textContent = [rd || "Your turn", m.times ? `hold ${x.t} of ${m.times}` : ""].filter(Boolean).join(", "); $("sub").textContent = m.times ? (x.other ? "Other side" : "Main side") : side;
+    if (m.clip && !(seg && seg.quiet && seg.id === m.clip[0] && seg.from === m.loop[0])) clip(m, ...m.loop, true); if (!m.clip) clip(m);
+    beep(880, .2); say(m.times ? (x.other ? "Other side" : "Main side") : [x.side, m.reps ? m.reps : m.hold + " seconds"].filter(Boolean).join(", "));
+  }
+  if (x.kind === "swap") { $("phase").textContent = "Change sides"; $("sub").textContent = side; say("Change sides"); }
+  if (x.kind === "gap") { $("phase").textContent = "Change over"; $("sub").textContent = x.to; beep(440, .2); }
+  if (x.kind === "rest") { $("phase").textContent = "Rest"; $("sub").textContent = `Then set ${x.r + 1}`; say("Rest"); }
+  $("done").textContent = work ? "Done" : x.kind === "rest" ? "Go now" : "Start now"; paint();
+}
+function paint() {
+  const x = phases[p];
+  $("big").textContent = x.kind === "reps" ? ($("count").checked ? `${reps}/${x.m.reps}` : `× ${x.m.reps}`) : x.kind === "watch" && x.m.clip && !(seg && seg.failed) ? "Watch" : Math.ceil(left);
+  $("pause").textContent = paused ? "Carry on" : "Pause";
+}
+function advance() { const x = phases[p]; if (x.kind === "reps" || x.kind === "hold") touched[x.k]++; enter(p + 1); }
+function move(d) { const i = phases[p].i + d; const n = phases.findIndex(x => x.i === i); n < 0 ? (d > 0 ? finish() : enter(0)) : enter(n); }
+function pause(v = !paused) { paused = v; if (ready && seg) v ? yt.pauseVideo() : yt.playVideo(); if (v && window.speechSynthesis) speechSynthesis.cancel(); paint(); }
+let last = Date.now();
+setInterval(() => {
+  const now = Date.now(), dt = Math.min(1, (now - last) / 1000) * FAST; last = now;
+  if ($("play").hidden || paused) return;
+  const x = phases[p]; let at = null;
+  if (ready && seg) { try { at = yt.getCurrentTime(); } catch {} const mine = at != null && (yt.getVideoUrl() || "").includes(seg.id);
+    if (!mine) at = null; else if (seg.quiet && now - seg.t0 > 1500 && (at >= seg.to || yt.getPlayerState() === 0)) { seg.t0 = now; yt.seekTo(seg.from, true); yt.playVideo(); } }
+  if (x.kind === "watch" && x.m.clip && ready && !seg.failed) { // follow the video, so a slow load or an advert doesn't eat the demo
+    if (FAST > 1) { left -= dt; if (left <= 0) advance(); }
+    else if (at != null && now - seg.t0 > 1500 && (at >= seg.to || yt.getPlayerState() === 0)) advance();
+    else if (now - seg.t0 > 12000 && [-1, 3, 5].includes(yt.getPlayerState())) $("sub").textContent = "Clip is slow. Press Start now to go by the words.";
+    return;
+  }
+  if (x.kind === "reps") { if (!$("count").checked) return; clock += dt; const r = Math.floor(clock / x.m.sec); if (r > reps) { reps = Math.min(r, x.m.reps); say(String(reps)); paint(); if (reps >= x.m.reps) advance(); } return; }
+  const before = Math.ceil(left); left -= dt; if (Math.ceil(left) !== before && left > 0 && left <= 3) beep(520, .08); if (left <= 0) advance(); else paint();
+}, 200);
+function show(id) { for (const s of ["home", "play", "end"]) $(s).hidden = s !== id; }
+async function start(i) {
+  set = SETS[i]; phases = build(set); touched = {}; paused = false; seg = null; ac = ac || new (window.AudioContext || window.webkitAudioContext)(); ac.resume();
+  show("play"); enter(0); try { lock = await navigator.wakeLock.request("screen"); } catch {}
+}
+function finish() {
+  if (ready) yt.pauseVideo(); seg = null; try { lock?.release(); } catch {}
+  const n = set.steps.map(k => M[k].name), did = set.steps.filter(k => touched[k] > 0).map(k => M[k].name), not = n.filter(x => !did.includes(x));
+  $("log").value = `${set.name}: did ${did.length ? did.join(", ") : "nothing"}.` + (not.length ? ` Skipped ${not.join(", ")}.` : ""); show("end"); if (did.length) say("That's the set.");
+}
+$("sets").onclick = e => { if (e.target.dataset.i) start(+e.target.dataset.i); };
+$("done").onclick = advance; $("pause").onclick = () => pause(); $("next").onclick = () => move(1); $("back").onclick = () => move(-1); $("quit").onclick = finish; $("home2").onclick = () => { show("home"); drawHome(); };
+$("one").onchange = $("short").onchange = drawHome;
+addEventListener("keydown", e => { if ($("play").hidden) return; const f = {" ": advance, p: () => pause(), P: () => pause(), ArrowRight: () => move(1), ArrowLeft: () => move(-1)}[e.key]; if (f) { e.preventDefault(); if (!e.repeat) f(); } });
+document.addEventListener("visibilitychange", async () => { if (!document.hidden && !$("play").hidden) try { lock = await navigator.wakeLock.request("screen"); } catch {} });
+window.onYouTubeIframeAPIReady = () => { yt = new YT.Player("yt", {width: "100%", height: "100%", playerVars: {playsinline: 1, rel: 0, origin: location.origin}, events: {
+  onReady: () => { ready = true; if (seg) { const s = seg; seg = null; const x = phases[p]; clip(x.m, s.from, s.to, s.quiet); } },
+  onError: e => { if (seg) { seg.failed = e.data; $("by").textContent = `This clip won't play here (YouTube error ${e.data}). Carry on from the words.`; } } }}); window.yt = yt; };
+drawHome();
+const s = document.createElement("script"); s.src = "https://www.youtube.com/iframe_api"; document.head.append(s);
+}
+</script></body></html>
