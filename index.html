@@ -102,11 +102,13 @@ setInterval(() => {
   if ($("play").hidden || paused) return;
   const x = phases[p]; let at = null;
   if (ready && seg) { try { at = yt.getCurrentTime(); } catch {} const mine = at != null && (yt.getVideoUrl() || "").includes(seg.id);
-    if (!mine) at = null; else if (seg.quiet && now - seg.t0 > 1500 && (at >= seg.to || yt.getPlayerState() === 0)) { seg.t0 = now; yt.seekTo(seg.from, true); yt.playVideo(); } }
+    if (!mine || yt.getPlayerState() === -1) at = null; // -1 with a running clock is an advert
+    else if (seg.quiet && now - seg.t0 > 1500 && (at >= seg.to || yt.getPlayerState() === 0)) { seg.t0 = now; yt.seekTo(seg.from, true); yt.playVideo(); } }
   if (x.kind === "watch" && x.m.clip && ready && !seg.failed) { // follow the video, so a slow load or an advert doesn't eat the demo
     if (FAST > 1) { left -= dt; if (left <= 0) advance(); }
     else if (at != null && now - seg.t0 > 1500 && (at >= seg.to || yt.getPlayerState() === 0)) advance();
-    else if (now - seg.t0 > 12000 && [-1, 3, 5].includes(yt.getPlayerState())) $("sub").textContent = "Clip is slow. Press Start now to go by the words.";
+    else if (now - seg.t0 > 2500 && [-1, 3, 5].includes(yt.getPlayerState())) $("sub").textContent = "Advert or slow clip. Get set up, or press Start now.";
+    else if (yt.getPlayerState() === 1) $("sub").textContent = x.m.sides ? "Left first" : "";
     return;
   }
   if (x.kind === "reps") { if (!$("count").checked) return; clock += dt; const r = Math.floor(clock / x.m.sec); if (r > reps) { reps = Math.min(r, x.m.reps); say(String(reps)); paint(); if (reps >= x.m.reps) advance(); } return; }
