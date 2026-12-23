@@ -24,7 +24,7 @@ button:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid #ff7a
 <div><div class="vid" id="vid"><div id="yt"></div></div><div class="vid" id="none" hidden></div><p class="by" id="by"></p></div>
 <div><div id="phase"></div><h2 id="name"></h2><div id="big"></div><div id="sub" aria-live="polite"></div><p id="cue"></p>
 <button id="done">Done</button><div class="row"><button id="back">Back</button><button id="pause">Pause</button><button id="next">Skip move</button><button id="quit">Stop</button></div></div></div></section>
-<section id="end" hidden><h1>That's the set</h1><p>Copy this if you want to log it:</p><textarea id="log" rows="4" readonly></textarea><p><button id="home2">Back to the sets</button></p></section>
+<section id="end" hidden><h1>That's the set</h1><p>How was it? Fill in what you like, then copy it:</p><textarea id="log" rows="8"></textarea><p><button id="home2">Back to the sets</button></p></section>
 </main>
 <script src="sets.js"></script>
 <script>
@@ -124,7 +124,7 @@ async function start(i) {
 function finish() {
   if (ready) yt.pauseVideo(); seg = null; try { lock?.release(); } catch {}
   const n = set.steps.map(k => M[k].name), did = set.steps.filter(k => touched[k] > 0).map(k => M[k].name), not = n.filter(x => !did.includes(x));
-  $("log").value = `${set.name}: did ${did.length ? did.join(", ") : "nothing"}.` + (not.length ? ` Skipped ${not.join(", ")}.` : ""); show("end"); if (did.length) say("That's the set.");
+  $("log").value = `${set.name}: did ${did.length ? did.join(", ") : "nothing"}.` + (not.length ? ` Skipped ${not.join(", ")}.` : ""); $("log").value += "\nEasy: \nHard: \nFun: \nNiggles, now or next morning: "; show("end"); if (did.length) say("That's the set.");
 }
 $("sets").onclick = e => { if (e.target.dataset.i) start(+e.target.dataset.i); };
 $("done").onclick = advance; $("pause").onclick = () => pause(); $("next").onclick = () => move(1); $("back").onclick = () => move(-1); $("quit").onclick = finish; $("home2").onclick = () => { show("home"); drawHome(); };
