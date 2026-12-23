@@ -53,9 +53,10 @@ function build(s) {
   });
   return out;
 }
+const label = m => m.name + (m.kit ? ` (${m.kit})` : "");
 const mins = ph => Math.round(ph.reduce((a, x) => a + x.secs, 0) / 60);
 function drawHome() {
-  $("sets").innerHTML = SETS.map((s, i) => `<div class="set"><h2>${s.name}</h2><p>${s.note}</p><p><b>About ${mins(build(s))} min</b></p><ol>${s.steps.map(k => `<li>${M[k].name}</li>`).join("")}</ol><button class="go" id="go-${s.id}" data-i="${i}">Start</button></div>`).join("");
+  $("sets").innerHTML = SETS.map((s, i) => `<div class="set"><h2>${s.name}</h2><p>${s.note}</p><p><b>About ${mins(build(s))} min</b></p><ol>${s.steps.map(k => `<li>${label(M[k])}</li>`).join("")}</ol><button class="go" id="go-${s.id}" data-i="${i}">Start</button></div>`).join("");
 }
 const say = t => { if (!$("voice").checked || !window.speechSynthesis) return; speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t); u.lang = "en-GB"; speechSynthesis.speak(u); };
 const beep = (f = 660, d = .15) => { try { const o = ac.createOscillator(), g = ac.createGain(); o.frequency.value = f; g.gain.value = .15; o.connect(g).connect(ac.destination); o.start(); o.stop(ac.currentTime + d); } catch {} };
@@ -72,7 +73,7 @@ function enter(n) {
   if (n >= phases.length) return finish();
   p = Math.max(0, n); const x = phases[p], m = x.m; left = x.secs; reps = 0; clock = 0;
   $("bar").firstChild.style.width = 100 * p / phases.length + "%";
-  $("name").textContent = m.name; $("cue").textContent = m.cue;
+  $("name").textContent = label(m); $("cue").textContent = m.cue;
   $("by").textContent = (m.clip ? "Clip: " : "Source: ") + m.by + (m.unchecked ? ". This clip had no transcript, so I haven't checked it." : "");
   if (m.more) { const a = document.createElement("a"); a.href = m.more[1]; a.target = "_blank"; a.rel = "noopener"; a.textContent = m.more[0]; $("by").append(" · ", a); }
   const side = x.side ? `${x.side} ${m.word}` : m.word || "", rd = x.n > 1 ? `Set ${x.r} of ${x.n}` : "";
