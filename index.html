@@ -92,7 +92,7 @@ function enter(n) {
 }
 function paint() {
   const x = phases[p];
-  $("big").textContent = x.kind === "reps" ? ($("count").checked ? `${reps}/${x.m.reps}` : `× ${x.m.reps}`) : x.kind === "watch" && x.m.clip && !(seg && seg.failed) ? "Watch" : Math.ceil(left);
+  $("big").textContent = x.kind === "reps" ? ($("count").checked ? `${reps}/${x.m.reps}` : `× ${x.m.reps}`) : x.kind === "watch" && x.m.clip && !(seg && seg.failed) ? "Watch" : x.m.open && x.kind === "hold" ? Math.floor(x.secs - left) : Math.ceil(left);
   $("pause").textContent = paused ? "Carry on" : "Pause";
 }
 function advance() { const x = phases[p]; if (x.kind === "reps" || x.kind === "hold") touched[x.k]++; enter(p + 1); }
@@ -114,7 +114,10 @@ setInterval(() => {
     return;
   }
   if (x.kind === "reps") { if (!$("count").checked) return; clock += dt; const r = Math.floor(clock / x.m.sec); if (r > reps) { reps = Math.min(r, x.m.reps); say(String(reps)); paint(); if (reps >= x.m.reps) advance(); } return; }
-  const before = Math.ceil(left); left -= dt; if (Math.ceil(left) !== before && left > 0 && left <= 3) beep(520, .08); if (left <= 0) advance(); else paint();
+  const before = Math.ceil(left); left -= dt; const tip = x.kind === "hold" && x.m.tip;
+  if (tip && before > tip[0] && Math.ceil(left) <= tip[0]) { $("sub").textContent = tip[1]; say(tip[1]); }
+  if (x.m.open && x.kind === "hold" && FAST === 1) { if (before > 0 && left <= 0) { $("sub").textContent = "Carry on, or press Done"; beep(520, .2); } paint(); return; }
+  if (Math.ceil(left) !== before && left > 0 && left <= 3) beep(520, .08); if (left <= 0) advance(); else paint();
 }, 200);
 function show(id) { for (const s of ["home", "play", "end"]) $(s).hidden = s !== id; }
 async function start(i) {
