@@ -43,12 +43,9 @@ function build(s) {
     for (let r = 1; r <= n; r++) {
       (m.sides || [""]).forEach((side, j) => {
         if (j) out.push({...base, kind: "swap", secs: 5, side});
-        for (let t = 1; t <= (m.times || 1); t++) {
-          out.push({...base, kind: m.reps ? "reps" : "hold", secs: m.reps ? m.reps * m.sec : m.hold, side, r, n, t});
-          if (m.times) { out.push({...base, kind: "gap", secs: m.gap, to: "Other side"}, {...base, kind: "hold", secs: m.hold, t, other: true}); if (t < m.times) out.push({...base, kind: "gap", secs: m.gap, to: "Main side"}); }
-        }
+        out.push({...base, kind: m.reps ? "reps" : "hold", secs: m.reps ? m.reps * m.sec : m.hold, side, r, n});
       });
-      if (r < n) out.push({...base, kind: "rest", secs: 20, r, n});
+      if (r < n) out.push(m.rest === 0 ? {...base, kind: "swap", secs: 5, side: m.sides[0]} : {...base, kind: "rest", secs: m.rest || 20, r, n});
     }
   });
   return out;
@@ -81,18 +78,18 @@ function enter(n) {
   if (x.kind === "watch") { $("phase").textContent = `Move ${x.i + 1} of ${set.steps.length}: ${m.clip ? "watch" : "read"}`; $("sub").textContent = m.sides ? "Left first" : ""; if (m.clip) clip(m, m.clip[1], m.clip[2], false); else { clip(m); say(m.name + ". " + m.cue); } }
   if (x.kind === "ready") { $("phase").textContent = `Move ${x.i + 1} of ${set.steps.length}: get ready`; $("sub").textContent = m.sides ? "Left first" : ""; clip(m, ...m.loop, true); say("Next, " + m.name); }
   if (work) {
-    touched[x.k] = touched[x.k] || 0; $("phase").textContent = [rd || "Your turn", m.times ? `hold ${x.t} of ${m.times}` : ""].filter(Boolean).join(", "); $("sub").textContent = m.times ? (x.other ? "Other side" : "Main side") : side;
+    touched[x.k] = touched[x.k] || 0; $("phase").textContent = rd || "Your turn"; $("sub").textContent = side;
     if (m.clip && !(seg && seg.quiet && seg.id === m.clip[0] && seg.from === m.loop[0])) clip(m, ...m.loop, true); if (!m.clip) clip(m);
-    beep(880, .2); say(m.times ? (x.other ? "Other side" : "Main side") : [x.side, m.reps ? m.reps : m.hold + " seconds"].filter(Boolean).join(", "));
+    beep(880, .2); say([x.side, m.reps ? m.reps : m.pulse ? m.hold / (m.pulse[0] + m.pulse[1]) + " presses, one per beep" : m.hold + " seconds"].filter(Boolean).join(", "));
   }
   if (x.kind === "swap") { $("phase").textContent = "Change sides"; $("sub").textContent = side; say("Change sides"); }
-  if (x.kind === "gap") { $("phase").textContent = "Change over"; $("sub").textContent = x.to; beep(440, .2); }
   if (x.kind === "rest") { $("phase").textContent = "Rest"; $("sub").textContent = `Then set ${x.r + 1}`; say("Rest"); }
   $("done").textContent = work ? "Done" : x.kind === "rest" ? "Go now" : "Start now"; paint();
 }
 function paint() {
   const x = phases[p];
-  $("big").textContent = x.kind === "reps" ? ($("count").checked ? `${reps}/${x.m.reps}` : `× ${x.m.reps}`) : x.kind === "watch" && x.m.clip && !(seg && seg.failed) ? "Watch" : x.m.open && x.kind === "hold" ? Math.floor(x.secs - left) : Math.ceil(left);
+  const pu = x.kind === "hold" && x.m.pulse, c = pu && pu[0] + pu[1];
+  $("big").textContent = pu ? `${Math.min(x.secs / c, Math.floor((x.secs - left) / c) + 1)}/${x.secs / c}` : x.kind === "reps" ? ($("count").checked ? `${reps}/${x.m.reps}` : `× ${x.m.reps}`) : x.kind === "watch" && x.m.clip && !(seg && seg.failed) ? "Watch" : x.m.open && x.kind === "hold" ? Math.floor(x.secs - left) : Math.ceil(left);
   $("pause").textContent = paused ? "Carry on" : "Pause";
 }
 function advance() { const x = phases[p]; if (x.kind === "reps" || x.kind === "hold") touched[x.k]++; enter(p + 1); }
@@ -114,10 +111,12 @@ setInterval(() => {
     return;
   }
   if (x.kind === "reps") { if (!$("count").checked) return; clock += dt; const r = Math.floor(clock / x.m.sec); if (r > reps) { reps = Math.min(r, x.m.reps); say(String(reps)); paint(); if (reps >= x.m.reps) advance(); } return; }
-  const before = Math.ceil(left); left -= dt; const tip = x.kind === "hold" && x.m.tip;
+  const before = Math.ceil(left), was = x.secs - left; left -= dt; const pu = x.kind === "hold" && x.m.pulse;
+  if (pu) { const c = pu[0] + pu[1], e = x.secs - left; if (Math.floor(e / c) > Math.floor(was / c) && left > 0) beep(660, .12); else if (e % c >= pu[0] && was % c < pu[0]) beep(330, .08); }
+  const tip = x.kind === "hold" && x.m.tip;
   if (tip && before > tip[0] && Math.ceil(left) <= tip[0]) { $("sub").textContent = tip[1]; say(tip[1]); }
   if (x.m.open && x.kind === "hold" && FAST === 1) { if (before > 0 && left <= 0) { $("sub").textContent = "Carry on, or press Done"; beep(520, .2); } paint(); return; }
-  if (Math.ceil(left) !== before && left > 0 && left <= 3) beep(520, .08); if (left <= 0) advance(); else paint();
+  if (Math.ceil(left) !== before && left > 0 && left <= 3 && !pu) beep(520, .08); if (left <= 0) advance(); else paint();
 }, 200);
 function show(id) { for (const s of ["home", "play", "end"]) $(s).hidden = s !== id; }
 async function start(i) {
